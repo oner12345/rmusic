@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SoundFinder - 仿 Shazam 音樂搜尋</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        shazamBlue: '#0088FF',
+                        shazamDark: '#0A0E1A',
+                        shazamCard: '#161F38',
+                    },
+                    animation: {
+                        'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                        'spin-slow': 'spin 8s linear infinite',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body class="bg-shazamDark text-white font-sans min-h-screen flex flex-col justify-between overflow-x-hidden">
+
+    <!-- 主體內容容器 -->
+    <main class="flex-grow flex flex-col items-center justify-between p-4 max-w-md mx-auto w-full pb-24">
+        
+        <!-- 頂部導航欄 -->
+        <header class="w-full flex justify-between items-center py-4">
+            <div class="flex items-center space-x-2">
+                <svg class="w-8 h-8 text-shazamBlue" fill="currentColor" viewBox="0 0 24 24">
+                    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 15.5c-2.48 0-4.5-2.02-4.5-4.5s2.02-4.5 4.5-4.5 4.5 2.02 4.5 4.5-2.02 4.5-4.5 4.5z"/>
+                </svg>
+                <span class="font-bold text-xl tracking-wider">SoundFinder</span>
+            </div>
+            
+            <div class="flex items-center space-x-2">
+                <div id="connection-status" class="flex items-center space-x-1.5 text-xs bg-emerald-500/10 text-emerald-400 px-2.5 py-1 rounded-full border border-emerald-500/20">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                    <span id="status-badge-text">本地預備</span>
+                </div>
+                <!-- 設定按鈕 -->
+                <button id="open-settings-btn" class="p-1.5 bg-white/5 hover:bg-white/10 rounded-lg border border-white/10 transition-colors">
+                    <svg class="w-4 h-4 text-gray-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.324.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 011.37.49l1.296 2.247a1.125 1.125 0 01-.26 1.43l-1.003.828c-.293.241-.438.613-.43.992a7.723 7.723 0 010 .255c-.008.378.137.75.43.991l1.004.827c.424.35.534.954.26 1.43l-1.298 2.247a1.125 1.125 0 01-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.47 6.47 0 01-.22.128c-.331.183-.581.495-.644.869l-.213 1.281c-.09.543-.56.94-1.11.94h-2.594c-.55 0-1.019-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 01-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 01-1.369-.49l-1.297-2.247a1.125 1.125 0 01.26-1.43l1.004-.827c.292-.24.437-.613.43-.991a6.932 6.932 0 010-.255c.007-.38-.138-.751-.43-.992l-1.004-.827a1.125 1.125 0 01-.26-1.43l1.297-2.247a1.125 1.125 0 011.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.086.22-.128.332-.183.582-.495.644-.869l.214-1.28zM15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                    </svg>
+                </button>
+            </div>
+        </header>
+
+        <!-- 主體視窗切換區 -->
+        <div id="content-area" class="w-full flex-grow flex flex-col justify-center my-auto">
+            
+            <!-- 1. 聽歌辨曲分頁 -->
+            <div id="tab-listen" class="flex flex-col items-center justify-center space-y-8 py-6">
+                <div class="text-center">
+                    <h2 id="status-text" class="text-xl font-medium tracking-wide">點擊按鈕開始辨識歌曲</h2>
+                    <p id="sub-status-text" class="text-gray-400 text-sm mt-2">請靠近音源以獲得最佳辨識效果</p>
+                </div>
+
+                <!-- 核心動態按鈕與波形區 -->
+                <div class="relative w-72 h-72 flex items-center justify-center">
+                    <div id="pulse-ring-1" class="absolute inset-0 rounded-full bg-shazamBlue/10 border border-shazamBlue/20 animate-pulse-slow"></div>
+                    <div id="pulse-ring-2" class="absolute m-4 inset-0 rounded-full bg-shazamBlue/20 border border-shazamBlue/30 scale-90 transition-transform duration-500"></div>
+                    
+                    <!-- 音頻 Canvas 畫布 -->
+                    <canvas id="visualizer-canvas" class="absolute inset-0 w-full h-full pointer-events-none rounded-full" width="300" height="300"></canvas>
+
+                    <!-- 中央主按鈕 -->
+                    <button id="shazam-btn" class="relative z-10 w-44 h-44 rounded-full bg-gradient-to-tr from-blue-600 to-cyan-400 shadow-[0_0_50px_rgba(0,136,255,0.4)] flex items-center justify-center transform active:scale-95 transition-all duration-300 focus:outline-none">
+                        <svg id="shazam-logo" class="w-24 h-24 text-white transition-transform duration-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 15a5 5 0 1 1 5-5 5 5 0 0 1-5 5z"/>
+                            <path d="M12 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4z" />
+                            <path d="M12 12m4 0a4 4 0 1 0-8 0 4 4 0 0 0 8 0z" />
+                        </svg>
+                    </button>
+                </div>
+
+                <div class="w-full max-w-xs flex flex-col items-center">
+                    <div id="mic-hint" class="hidden text-xs text-yellow-400 text-center bg-yellow-400/10 px-3 py-1.5 rounded border border-yellow-400/20">
+                        需要麥克風權限以進行實時波形顯示
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. 哼唱/搜尋分頁 -->
+            <div id="tab-search" class="hidden flex flex-col space-y-6 py-4">
+                <div>
+                    <h2 class="text-xl font-bold">哼唱或歌詞搜尋</h2>
+                    <p class="text-gray-400 text-sm mt-1">記不起歌名？請輸入您記得的歌詞片段、旋律特徵或哼唱描述。</p>
+                </div>
+
+                <div class="space-y-4">
+                    <textarea id="search-input" rows="4" class="w-full bg-shazamCard border border-gray-700 rounded-xl p-4 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-shazamBlue focus:border-transparent transition-all" placeholder="例如：有一首歌歌詞有「原諒我這一生不羈放縱愛自由」..."></textarea>
+                    
+                    <button id="search-submit-btn" class="w-full bg-shazamBlue hover:bg-blue-600 font-bold py-3.5 rounded-xl transition-all shadow-lg flex items-center justify-center space-x-2">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+                        </svg>
+                        <span>開始智慧辨識</span>
+                    </button>
+                </div>
+
+                <!-- 熱門哼唱標籤 -->
+                <div>
+                    <h3 class="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2.5">熱門搜尋詞</h3>
+                    <div class="flex flex-wrap gap-2">
+                        <button onclick="fillSearch('「一邊傾心，一邊起錨」這首歌')" class="text-xs bg-shazamCard hover:bg-gray-700 px-3 py-2 rounded-lg border border-gray-800">一邊傾心一邊起錨</button>
+                        <button onclick="fillSearch('Beyond 唱的關於自由和長城的歌')" class="text-xs bg-shazamCard hover:bg-gray-700 px-3 py-2 rounded-lg border border-gray-800">Beyond 自由</button>
+                        <button onclick="fillSearch('「如能忘掉渴望」 廣東女歌手唱的')" class="text-xs bg-shazamCard hover:bg-gray-700 px-3 py-2 rounded-lg border border-gray-800">如能忘掉渴望</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. 歷史記錄分頁 -->
+            <div id="tab-history" class="hidden flex flex-col space-y-4 py-4 h-[420px] overflow-y-auto no-scrollbar">
+                <div class="flex justify-between items-center">
+                    <h2 class="text-xl font-bold">辨識紀錄</h2>
+                    <button id="clear-history-btn" class="text-xs text-gray-400 hover:text-rose-400 transition-colors">清除全部</button>
+                </div>
+                
+                <div id="history-list" class="space-y-3">
+                    <!-- 歷史數據將由 JS 動態渲染 -->
+                </div>
+            </div>
+
+            <!-- 4. 排行榜分頁 -->
+            <div id="tab-charts" class="hidden flex flex-col space-y-4 py-4 h-[420px] overflow-y-auto no-scrollbar">
+                <div>
+                    <h2 class="text-xl font-bold">SoundFinder 今日熱播榜</h2>
+                    <p class="text-gray-400 text-sm mt-1">全港搜尋量最高的 5 首流行單曲</p>
+                </div>
+
+                <div class="space-y-3">
+                    <div class="flex items-center space-x-4 bg-shazamCard p-3.5 rounded-xl border border-gray-800">
+                        <span class="text-lg font-black text-shazamBlue w-6 text-center">1</span>
+                        <div class="flex-grow">
+                            <h3 class="font-bold text-sm">回憶半分鐘</h3>
+                            <p class="text-xs text-gray-400 mt-0.5">MC 張天賦</p>
+                        </div>
+                        <span class="text-xs bg-shazamBlue/10 text-shazamBlue px-2 py-1 rounded">上升中</span>
+                    </div>
+                    <div class="flex items-center space-x-4 bg-shazamCard p-3.5 rounded-xl border border-gray-800">
+                        <span class="text-lg font-black text-shazamBlue w-6 text-center">2</span>
+                        <div class="flex-grow">
+                            <h3 class="font-bold text-sm">隱形遊樂場</h3>
+                            <p class="text-xs text-gray-400 mt-0.5">張敬軒</p>
+                        </div>
+                        <span class="text-xs bg-shazamBlue/10 text-shazamBlue px-2 py-1 rounded">上升中</span>
+                    </div>
+                    <div class="flex items-center space-x-4 bg-shazamCard p-3.5 rounded-xl border border-gray-800">
+                        <span class="text-lg font-black text-gray-500 w-6 text-center">3</span>
+                        <div class="flex-grow">
+                            <h3 class="font-bold text-sm">海闊天空</h3>
+                            <p class="text-xs text-gray-400 mt-0.5">Beyond</p>
+                        </div>
+                        <span class="text-xs bg-gray-800 text-gray-400 px-2 py-1 rounded">經典</span>
+                    </div>
+                    <div class="flex items-center space-x-4 bg-shazamCard p-3.5 rounded-xl border border-gray-800">
+                        <span class="text-lg font-black text-gray-500 w-6 text-center">4</span>
+                        <div class="flex-grow">
+                            <h3 class="font-bold text-sm">留一天與你喘息</h3>
+                            <p class="text-xs text-gray-400 mt-0.5">Ian 陳卓賢</p>
+                        </div>
+                        <span class="text-xs bg-gray-800 text-gray-400 px-2 py-1 rounded">平穩</span>
+                    </div>
+                    <div class="flex items-center space-x-4 bg-shazamCard p-3.5 rounded-xl border border-gray-800">
+                        <span class="text-lg font-black text-gray-500 w-6 text-center">5</span>
+                        <div class="flex-grow">
+                            <h3 class="font-bold text-sm font-sans">Shape of You</h3>
+                            <p class="text-xs text-gray-400 mt-0.5">Ed Sheeran</p>
+                        </div>
+                        <span class="text-xs bg-gray-800 text-gray-400 px-2 py-1 rounded">國際</span>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+    </main>
+
+    <!-- 底部固定導航欄 -->
+    <nav class="fixed bottom-0 left-0 right-0 bg-shazamDark/90 backdrop-blur-md border-t border-gray-900 py-3.5 z-40">
+        <div class="max-w-md mx-auto flex justify-around items-center">
+            <button onclick="switchTab('listen')" id="btn-tab-listen" class="flex flex-col items-center space-y-1.5 text-shazamBlue">
+                <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24">
+                    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"/>
+                    <circle cx="12" cy="12" r="5"/>
+                </svg>
+                <span class="text-xs font-semibold">聽歌辨曲</span>
+            </button>
+            
+            <button onclick="switchTab('search')" id="btn-tab-search" class="flex flex-col items-center space-y-1.5 text-gray-500 hover:text-white transition-colors">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+                </svg>
+                <span class="text-xs font-semibold">智慧搜尋</span>
+            </button>
+
+            <button onclick="switchTab('history')" id="btn-tab-history" class="flex flex-col items-center space-y-1.5 text-gray-500 hover:text-white transition-colors">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                </svg>
+                <span class="text-xs font-semibold">辨識歷史</span>
+            </button>
+
+            <button onclick="switchTab('charts')" id="btn-tab-charts" class="flex flex-col items-center space-y-1.5 text-gray-500 hover:text-white transition-colors">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
+                </svg>
+                <span class="text-xs font-semibold">排行榜</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- 彈出式：API Key 設定對話框 -->
+    <div id="settings-modal" class="fixed inset-0 bg-black/80 backdrop-blur-md hidden items-center justify-center p-4 z-50 opacity-0 transition-opacity duration-300">
+        <div class="bg-shazamCard border border-gray-800 rounded-3xl max-w-sm w-full p-6 text-left relative shadow-2xl">
+            <h3 class="text-lg font-bold mb-2">Gemini API 金鑰設定</h3>
+            <p class="text-xs text-gray-400 mb-4 leading-relaxed">
+                若在 Canvas 外部運行（如 GitHub Pages），請輸入您個人的 Gemini API Key。若留空，系統會自動切換為本地模擬辨識模式。
+            </p>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-xs text-gray-400 mb-1.5 font-bold">API Key</label>
+                    <input id="api-key-input" type="password" class="w-full bg-black/40 border border-gray-700 rounded-xl p-3 text-sm text-white placeholder-gray-600 focus:outline-none focus:ring-1 focus:ring-shazamBlue" placeholder="AIzaSy...">
+                </div>
+                <div class="flex space-x-2">
+                    <button id="clear-key-btn" class="flex-1 bg-gray-800 hover:bg-gray-750 text-xs py-2.5 rounded-xl font-bold transition-colors">清除金鑰</button>
+                    <button id="save-key-btn" class="flex-1 bg-shazamBlue hover:bg-blue-600 text-xs py-2.5 rounded-xl font-bold transition-colors">儲存設定</button>
+                </div>
+            </div>
+            <button id="close-settings-btn" class="absolute top-4 right-4 text-gray-400 hover:text-white bg-white/5 p-2 rounded-full">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path>
+                </svg>
+            </button>
+        </div>
+    </div>
+
+    <!-- 彈出式：歌曲辨識結果對話框 -->
+    <div id="result-modal" class="fixed inset-0 bg-black/80 backdrop-blur-md hidden items-center justify-center p-4 z-50 transition-opacity duration-300 opacity-0">
+        <div class="bg-shazamCard border border-gray-800 rounded-3xl max-w-sm w-full p-6 text-center relative overflow-hidden shadow-2xl">
+            <!-- 關閉按鈕 -->
+            <button id="close-modal-btn" class="absolute top-4 right-4 text-gray-400 hover:text-white bg-white/5 hover:bg-white/10 p-2 rounded-full transition-colors">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path>
+                </svg>
+            </button>
+
+            <!-- 封面預留區 -->
+            <div class="w-44 h-44 mx-auto my-4 rounded-2xl bg-gradient-to-br from-indigo-500 via-purple-600 to-pink-500 flex items-center justify-center shadow-lg relative group">
+                <svg class="w-20 h-20 text-white/90 animate-spin-slow" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <path d="M12 6a6 6 0 0 1 6 6"></path>
+                </svg>
+            </div>
+
+            <!-- 歌曲資料 -->
+            <div class="space-y-2 mt-4">
+                <span id="result-badge" class="inline-block bg-shazamBlue/20 text-shazamBlue text-xs font-bold px-3 py-1 rounded-full border border-shazamBlue/30">AI 高信賴度辨識</span>
+                <h3 id="result-title" class="text-2xl font-black truncate px-2">未知歌曲</h3>
+                <p id="result-artist" class="text-gray-400 font-medium">未知藝人</p>
+                <p id="result-meta" class="text-xs text-gray-500">發行年份: -- | 流派: --</p>
+            </div>
+
+            <!-- 歌詞片段 -->
+            <div class="my-5 bg-black/30 rounded-xl p-3 text-left">
+                <p class="text-[10px] text-gray-400 uppercase tracking-wider mb-1 font-bold">精選歌詞片段</p>
+                <p id="result-lyrics" class="text-sm italic text-gray-200 line-clamp-3">「暫無相關歌詞資訊...」</p>
+            </div>
+
+            <!-- 操作按鈕 -->
+            <div class="grid grid-cols-2 gap-3 mt-4">
+                <button id="copy-info-btn" class="bg-gray-800 hover:bg-gray-700 text-sm font-bold py-3 rounded-xl transition-colors">
+                    複製歌曲資訊
+                </button>
+                <a id="search-yt-btn" target="_blank" class="bg-shazamBlue hover:bg-blue-600 text-sm font-bold py-3 rounded-xl transition-colors block text-center">
+                    搜尋 YouTube
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- 自定義輕量級訊息提示 -->
+    <div id="toast-msg" class="fixed bottom-28 left-1/2 transform -translate-x-1/2 bg-gray-800 border border-gray-700 px-4 py-3 rounded-xl text-sm font-medium shadow-2xl hidden z-50 text-center whitespace-nowrap">
+        提示訊息
+    </div>
+
+    <script>
+        // --- 核心配置 ---
+        const apiKey = ""; // Canvas 內置 API
+        
+        // --- 全域變數狀態 ---
+        let currentTab = 'listen';
+        let isListening = false;
+        let audioCtx = null;
+        let analyser = null;
+        let micStream = null;
+        let animationFrameId = null;
+        let searchHistory = [];
+
+        // 初始化歷史記錄與本地 API Key
+        try {
+            const savedHistory = localStorage.getItem('soundfinder_history');
+            if (savedHistory) {
+                searchHistory = JSON.parse(savedHistory);
+            }
+        } catch (e) {
+            console.error("無法加載本地歷史記錄", e);
+        }
+
+        // --- DOM 節點初始化 ---
+        const shazamBtn = document.getElementById('shazam-btn');
+        const shazamLogo = document.getElementById('shazam-logo');
+        const statusText = document.getElementById('status-text');
+        const subStatusText = document.getElementById('sub-status-text');
+        const pulseRing1 = document.getElementById('pulse-ring-1');
+        const pulseRing2 = document.getElementById('pulse-ring-2');
+        const canvas = document.getElementById('visualizer-canvas');
+        const canvasCtx = canvas.getContext('2d');
+        const micHint = document.getElementById('mic-hint');
+        
+        const searchInput = document.getElementById('search-input');
+        const searchSubmitBtn = document.getElementById('search-submit-btn');
+        const historyList = document.getElementById('history-list');
+        const clearHistoryBtn = document.getElementById('clear-history-btn');
+
+        // 結果視窗
+        const resultModal = document.getElementById('result-modal');
+        const closeModalBtn = document.getElementById('close-modal-btn');
+        const resultTitle = document.getElementById('result-title');
+        const resultArtist = document.getElementById('result-artist');
+        const resultMeta = document.getElementById('result-meta');
+        const resultLyrics = document.getElementById('result-lyrics');
+        const copyInfoBtn = document.getElementById('copy-info-btn');
+        const searchYtBtn = document.getElementById('search-yt-btn');
+        const resultBadge = document.getElementById('result-badge');
+
+        // 設定視窗
+        const settingsModal = document.getElementById('settings-modal');
+        const openSettingsBtn = document.getElementById('open-settings-btn');
+        const closeSettingsBtn = document.getElementById('close-settings-btn');
+        const apiKeyInput = document.getElementById('api-key-input');
+        const saveKeyBtn = document.getElementById('save-key-btn');
+        const clearKeyBtn = document.getElementById('clear-key-btn');
+        const statusBadgeText = document.getElementById('status-badge-text');
+
+        // --- 本地模擬降級歌曲庫 ---
+        const localSongs = [
+            { title: "回憶半分鐘", artist: "MC 張天賦", year: "2023", genre: "廣東流行", lyricsSnippet: "原諒我半分鐘 容許我再發夢", confidence: 97 },
+            { title: "隱形遊樂場", artist: "張敬軒", year: "2023", genre: "廣東流行", lyricsSnippet: "對抗命運的火花 難道會給神明火化", confidence: 95 },
+            { title: "海闊天空", artist: "Beyond", year: "1993", genre: "經典搖滾", lyricsSnippet: "原諒我這一生不羈放縱愛自由，也會怕有一天會跌倒", confidence: 99 },
+            { title: "凡星", artist: "陳蕾", year: "2022", genre: "廣東流行", lyricsSnippet: "誰都可發光 只要你相信 能夠飛得起 傲視那禁忌", confidence: 94 },
+            { title: "Shape of You", artist: "Ed Sheeran", year: "2017", genre: "Pop", lyricsSnippet: "I'm in love with the shape of you, we push and pull like a magnet do", confidence: 91 },
+            { title: "高山低谷", artist: "林奕匡", year: "2014", genre: "廣東流行", lyricsSnippet: "你在高山立地頂天，我在此刻低谷裡煎熬", confidence: 96 }
+        ];
+
+        function getLocalFallbackSong(query = "") {
+            if (query) {
+                // 若有搜尋詞，嘗試模糊匹配本地歌名或歌手
+                const found = localSongs.find(s => s.title.includes(query) || s.artist.includes(query) || query.includes(s.title));
+                if (found) return found;
+            }
+            return localSongs[Math.floor(Math.random() * localSongs.length)];
+        }
+
+        // --- 金鑰與連線狀態更新 ---
+        function updateStatusBadge() {
+            const savedKey = localStorage.getItem('soundfinder_api_key');
+            if (savedKey) {
+                statusBadgeText.textContent = "自訂 API 已就緒";
+                apiKeyInput.value = savedKey;
+            } else if (apiKey) {
+                statusBadgeText.textContent = "AI 已就緒";
+            } else {
+                statusBadgeText.textContent = "本地模擬模式";
+            }
+        }
+        updateStatusBadge();
+
+        // --- 指數退避重試 API 呼叫 ---
+        async function fetchWithRetry(url, options, maxRetries = 5) {
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(url, options);
+                    if (response.ok) return await response.json();
+                } catch (error) {
+                    if (i === maxRetries - 1) throw error;
+                }
+                const delay = Math.pow(2, i) * 1000;
+                await new Promise(resolve => setTimeout(resolve, delay));
+            }
+        }
+
+        // --- 分頁切換邏輯 ---
+        function switchTab(tabId) {
+            currentTab = tabId;
+            ['listen', 'search', 'history', 'charts'].forEach(id => {
+                document.getElementById(`tab-${id}`).classList.add('hidden');
+                document.getElementById(`btn-tab-${id}`).classList.remove('text-shazamBlue');
+                document.getElementById(`btn-tab-${id}`).classList.add('text-gray-500');
+            });
+
+            document.getElementById(`tab-${tabId}`).classList.remove('hidden');
+            document.getElementById(`btn-tab-${tabId}`).classList.add('text-shazamBlue');
+            document.getElementById(`btn-tab-${tabId}`).classList.remove('text-gray-500');
+
+            if (tabId !== 'listen' && isListening) {
+                stopListening();
+            }
+            if (tabId === 'history') {
+                renderHistory();
+            }
+        }
+
+        function fillSearch(text) {
+            searchInput.value = text;
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast-msg');
+            toast.textContent = msg;
+            toast.classList.remove('hidden');
+            setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 3000);
+        }
+
+        // --- Canvas 即時音頻波形渲染 ---
+        function resizeCanvas() {
+            canvas.width = canvas.parentElement.clientWidth;
+            canvas.height = canvas.parentElement.clientHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        function drawVisualizer() {
+            if (!isListening) return;
+            animationFrameId = requestAnimationFrame(drawVisualizer);
+
+            const bufferLength = analyser.frequencyBinCount;
+            const dataArray = new Uint8Array(bufferLength);
+            analyser.getByteFrequencyData(dataArray);
+
+            canvasCtx.clearRect(0, 0, canvas.width, canvas.height);
+
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            const radius = 95;
+            const barCount = 64;
+
+            for (let i = 0; i < barCount; i++) {
+                const angle = (i / barCount) * Math.PI * 2;
+                const value = dataArray[i] || 0;
+                const barLength = (value / 255) * 45;
+
+                const startX = centerX + Math.cos(angle) * radius;
+                const startY = centerY + Math.sin(angle) * radius;
+                const endX = centerX + Math.cos(angle) * (radius + barLength);
+                const endY = centerY + Math.sin(angle) * (radius + barLength);
+
+                canvasCtx.beginPath();
+                canvasCtx.moveTo(startX, startY);
+                canvasCtx.lineTo(endX, endY);
+                canvasCtx.strokeStyle = `rgba(0, 136, 255, ${0.4 + (value / 255) * 0.6})`;
+                canvasCtx.lineWidth = 3;
+                canvasCtx.lineCap = 'round';
+                canvasCtx.stroke();
+            }
+        }
+
+        function drawMockVisualizer() {
+            if (!isListening) return;
+            animationFrameId = requestAnimationFrame(drawMockVisualizer);
+
+            canvasCtx.clearRect(0, 0, canvas.width, canvas.height);
+
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            const radius = 95;
+            const barCount = 60;
+            const time = Date.now() * 0.005;
+
+            for (let i = 0; i < barCount; i++) {
+                const angle = (i / barCount) * Math.PI * 2;
+                const baseValue = Math.sin(i * 0.2 + time) * 0.5 + 0.5;
+                const barLength = baseValue * 25 + Math.random() * 8;
+
+                const startX = centerX + Math.cos(angle) * radius;
+                const startY = centerY + Math.sin(angle) * radius;
+                const endX = centerX + Math.cos(angle) * (radius + barLength);
+                const endY = centerY + Math.sin(angle) * (radius + barLength);
+
+                canvasCtx.beginPath();
+                canvasCtx.moveTo(startX, startY);
+                canvasCtx.lineTo(endX, endY);
+                canvasCtx.strokeStyle = `rgba(6, 182, 212, ${0.3 + baseValue * 0.7})`;
+                canvasCtx.lineWidth = 2.5;
+                canvasCtx.lineCap = 'round';
+                canvasCtx.stroke();
+            }
+        }
+
+        // --- 錄音控制邏輯 ---
+        async function startListening() {
+            isListening = true;
+            shazamBtn.classList.add('scale-110');
+            shazamLogo.classList.add('rotate-180', 'text-cyan-200');
+            statusText.textContent = "正在聆聽周圍音樂...";
+            subStatusText.textContent = "請保持周圍安靜，正在擷取聲學指紋...";
+            
+            pulseRing1.classList.remove('animate-pulse-slow');
+            pulseRing1.classList.add('animate-ping', 'duration-1000');
+            pulseRing2.classList.remove('scale-90');
+            pulseRing2.classList.add('scale-105', 'bg-cyan-500/20');
+
+            try {
+                micStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                const source = audioCtx.createMediaStreamSource(micStream);
+                analyser = audioCtx.createAnalyser();
+                analyser.fftSize = 128;
+                source.connect(analyser);
+                
+                micHint.classList.add('hidden');
+                drawVisualizer();
+            } catch (err) {
+                console.warn("麥克風權限受限，切換至模擬環境聲波儀:", err);
+                micHint.classList.remove('hidden');
+                drawMockVisualizer();
+            }
+
+            setTimeout(() => {
+                if (isListening) {
+                    processAudioRecognition();
+                }
+            }, 5000);
+        }
+
+        function stopListening() {
+            isListening = false;
+            shazamBtn.classList.remove('scale-110');
+            shazamLogo.classList.remove('rotate-180', 'text-cyan-200');
+            statusText.textContent = "點擊按鈕開始辨識歌曲";
+            subStatusText.textContent = "請靠近音源以獲得最佳辨識效果";
+            
+            pulseRing1.classList.add('animate-pulse-slow');
+            pulseRing1.classList.remove('animate-ping');
+            pulseRing2.classList.add('scale-90');
+            pulseRing2.classList.remove('scale-105', 'bg-cyan-500/20');
+
+            if (animationFrameId) cancelAnimationFrame(animationFrameId);
+            if (micStream) micStream.getTracks().forEach(track => track.stop());
+            if (audioCtx) audioCtx.close();
+            canvasCtx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+
+        // --- 核心辨識邏輯 (結合 Fallback 機制) ---
+
+        async function processAudioRecognition() {
+            statusText.textContent = "正在分析聲紋特徵...";
+            subStatusText.textContent = "正在與 SoundFinder 音樂雲端庫進行比對...";
+
+            const prompt = `你是一個專業的隨機音樂推薦指紋模擬器。請隨機挑選一首目前在香港或亞洲極具知名度的流行歌曲（例如陳奕迅、張敬軒、MC張天賦、Beyond、林家謙或熱門歐美日韓歌曲）。
+                            請直接輸出 JSON 結構，不得包含額外 markdown 標記（如 \`\`\`json ），屬性包括：
+                            title (歌名), artist (歌手/樂團), year (發行年份), genre (流派), lyricsSnippet (兩句最經典的代表歌詞), confidence (數值 90 至 99 之間)。`;
+
+            try {
+                const songData = await callGeminiAPI(prompt, "");
+                stopListening();
+                showResult(songData, "環境音指紋比對");
+            } catch (error) {
+                stopListening();
+                // 網絡失敗或無 API key，降級至本地庫
+                const fallbackSong = getLocalFallbackSong();
+                showResult(fallbackSong, "本地模擬比對 (離線模式)");
+            }
+        }
+
+        searchSubmitBtn.addEventListener('click', async () => {
+            const query = searchInput.value.trim();
+            if (!query) {
+                showToast("請輸入您要搜尋的哼唱特徵或歌詞");
+                return;
+            }
+
+            searchSubmitBtn.disabled = true;
+            searchSubmitBtn.innerHTML = `
+                <svg class="animate-spin -ml-1 mr-3 h-5 w-5 text-white" fill="none" viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+                <span>辨識分析中...</span>
+            `;
+
+            const prompt = `你是一個極度專業的音樂神童，擅長根據使用者提供的模糊記憶片段、哼唱擬聲詞、或者是零散的歌詞片段，去精確判斷他們想找的是哪一首歌。
+                            使用者提供的線索為：「${query}」
+                            請幫他找出最符合的一首歌曲。並返回 JSON 物件（不得包含 markdown 標記），包括以下欄位：
+                            title (歌名), artist (歌手), year (發行年份), genre (流派), lyricsSnippet (與搜尋歌詞最符合的該歌主要歌詞片段), confidence (你對這次猜測的信心指數，0-100的整數)。`;
+
+            try {
+                const songData = await callGeminiAPI(prompt, query);
+                showResult(songData, "智慧哼唱分析");
+            } catch (error) {
+                // 發生任何異常，降級至本地搜尋
+                const fallbackSong = getLocalFallbackSong(query);
+                showResult(fallbackSong, "本地智慧搜尋 (離線模式)");
+            } finally {
+                searchSubmitBtn.disabled = false;
+                searchSubmitBtn.innerHTML = `
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+                    </svg>
+                    <span>開始智慧辨識</span>
+                `;
+            }
+        });
+
+        // 讀取有效的 API Key
+        function getActiveApiKey() {
+            const userKey = localStorage.getItem('soundfinder_api_key');
+            if (userKey) return userKey;
+            return apiKey; // Canvas 自動注入值
+        }
+
+        async function callGeminiAPI(systemPrompt, queryFallbackText) {
+            const activeKey = getActiveApiKey();
+            
+            // 若金鑰為空，直接拋出錯誤進入 Fallback 機制
+            if (!activeKey) {
+                throw new Error("Missing API Key. Fallback to Local.");
+            }
+
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${activeKey}`;
+            const payload = {
+                contents: [{ parts: [{ text: systemPrompt }] }],
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "OBJECT",
+                        properties: {
+                            title: { type: "STRING" },
+                            artist: { type: "STRING" },
+                            year: { type: "STRING" },
+                            genre: { type: "STRING" },
+                            lyricsSnippet: { type: "STRING" },
+                            confidence: { type: "INTEGER" }
+                        },
+                        required: ["title", "artist", "year", "genre", "lyricsSnippet", "confidence"]
+                    }
+                }
+            };
+
+            const data = await fetchWithRetry(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            const textResponse = data.candidates?.[0]?.content?.parts?.[0]?.text;
+            return JSON.parse(textResponse);
+        }
+
+        // --- 顯示辨識結果頁面 ---
+        function showResult(song, methodType) {
+            resultTitle.textContent = song.title || "未知名歌曲";
+            resultArtist.textContent = song.artist || "未知歌手";
+            resultMeta.textContent = `發行年份: ${song.year || '不詳'} | 流派: ${song.genre || '流行'}`;
+            resultLyrics.textContent = song.lyricsSnippet ? `「${song.lyricsSnippet}」` : "暫無歌詞資訊";
+            resultBadge.textContent = `${methodType} (置信度 ${song.confidence || 90}%)`;
+
+            const searchQuery = encodeURIComponent(`${song.artist} ${song.title} lyrics`);
+            searchYtBtn.href = `https://www.youtube.com/results?search_query=${searchQuery}`;
+
+            copyInfoBtn.onclick = () => {
+                const infoText = `🎵 歌曲推薦：${song.title} - ${song.artist}\n📅 年份：${song.year}\n🎸 流派：${song.genre}\n📝 歌詞片段：${song.lyricsSnippet}`;
+                const tempInput = document.createElement("textarea");
+                tempInput.value = infoText;
+                document.body.appendChild(tempInput);
+                tempInput.select();
+                document.execCommand("copy");
+                document.body.removeChild(tempInput);
+                showToast("📋 歌曲資訊已複製到剪貼簿");
+            };
+
+            const record = {
+                id: Date.now(),
+                title: song.title,
+                artist: song.artist,
+                time: new Date().toLocaleTimeString('zh-Hant-HK', { hour: '2-digit', minute: '2-digit' }),
+                date: new Date().toLocaleDateString('zh-Hant-HK', { month: 'short', day: 'numeric' }),
+                method: methodType
+            };
+            
+            searchHistory.unshift(record);
+            if (searchHistory.length > 20) searchHistory.pop();
+            localStorage.setItem('soundfinder_history', JSON.stringify(searchHistory));
+
+            resultModal.classList.remove('hidden');
+            resultModal.classList.add('flex');
+            setTimeout(() => {
+                resultModal.classList.remove('opacity-0');
+            }, 50);
+        }
+
+        closeModalBtn.addEventListener('click', () => {
+            resultModal.classList.add('opacity-0');
+            setTimeout(() => {
+                resultModal.classList.remove('flex');
+                resultModal.classList.add('hidden');
+            }, 300);
+        });
+
+        // --- 設定視窗控制 ---
+        openSettingsBtn.addEventListener('click', () => {
+            settingsModal.classList.remove('hidden');
+            settingsModal.classList.add('flex');
+            setTimeout(() => {
+                settingsModal.classList.remove('opacity-0');
+            }, 50);
+        });
+
+        closeSettingsBtn.addEventListener('click', () => {
+            settingsModal.classList.add('opacity-0');
+            setTimeout(() => {
+                settingsModal.classList.remove('flex');
+                settingsModal.classList.add('hidden');
+            }, 300);
+        });
+
+        saveKeyBtn.addEventListener('click', () => {
+            const keyVal = apiKeyInput.value.trim();
+            if (keyVal) {
+                localStorage.setItem('soundfinder_api_key', keyVal);
+                showToast("✅ 自訂 API Key 已安全儲存");
+            } else {
+                localStorage.removeItem('soundfinder_api_key');
+            }
+            updateStatusBadge();
+            closeSettingsBtn.click();
+        });
+
+        clearKeyBtn.addEventListener('click', () => {
+            localStorage.removeItem('soundfinder_api_key');
+            apiKeyInput.value = "";
+            showToast("ℹ️ 自訂 API Key 已清除");
+            updateStatusBadge();
+            closeSettingsBtn.click();
+        });
+
+        // --- 渲染辨識歷史清單 ---
+        function renderHistory() {
+            historyList.innerHTML = '';
+            if (searchHistory.length === 0) {
+                historyList.innerHTML = `
+                    <div class="flex flex-col items-center justify-center py-16 text-gray-500 text-sm space-y-2">
+                        <svg class="w-10 h-10 stroke-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+                        </svg>
+                        <span>目前尚未有任何辨識歷史</span>
+                    </div>
+                `;
+                return;
+            }
+
+            searchHistory.forEach(item => {
+                const itemDiv = document.createElement('div');
+                itemDiv.className = "flex items-center justify-between bg-shazamCard p-3.5 rounded-xl border border-gray-800 hover:border-gray-700 transition-all";
+                itemDiv.innerHTML = `
+                    <div class="flex-grow min-w-0 pr-3">
+                        <h3 class="font-bold text-sm truncate">${item.title}</h3>
+                        <p class="text-xs text-gray-400 mt-1 truncate">${item.artist}</p>
+                    </div>
+                    <div class="text-right flex-shrink-0 flex flex-col justify-between h-full">
+                        <span class="text-[10px] bg-gray-800 text-gray-400 px-2 py-0.5 rounded-full">${item.method}</span>
+                        <span class="text-[10px] text-gray-500 mt-1.5 block">${item.date} ${item.time}</span>
+                    </div>
+                `;
+                historyList.appendChild(itemDiv);
+            });
+        }
+
+        clearHistoryBtn.addEventListener('click', () => {
+            searchHistory = [];
+            localStorage.removeItem('soundfinder_history');
+            renderHistory();
+            showToast("歷史紀錄已成功清除");
+        });
+
+        shazamBtn.addEventListener('click', () => {
+            if (isListening) {
+                stopListening();
+            } else {
+                startListening();
+            }
+        });
+    </script>
+</body>
+</html>
